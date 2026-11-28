@@ -1,0 +1,48 @@
+---
+title: Componentes, propiedad por equipo y contratos (C1, C2, C3, C4)
+---
+flowchart LR
+
+    subgraph NODE_A["Contenedor nodo-a (qnode)"]
+        direction TB
+        A_APP["application/<br/>ApplicationService<br/>MpcEngine · ObliviousTransfer"]
+        A_INT["integration/<br/>QkdSecureChannel<br/>AesGcmCipher · EnvelopeCodec"]
+        A_APP -- "C1: SecureChannelPort.send()" --> A_INT
+        A_INT -- "C1: MessageHandlerPort.on_message()" --> A_APP
+    end
+
+    subgraph KME_A_BOX["Contenedor kme-a"]
+        direction TB
+        A_KME["physical/kme/<br/>KmeService (ETSI 014)<br/>KeyStore"]
+        A_QKD["physical/bb84/<br/>Bb84Session (Alice)"]
+        A_QKD -- "C3: QkdLinkPort.deposit()" --> A_KME
+    end
+
+    subgraph NODE_B["Contenedor nodo-b (qnode)"]
+        direction TB
+        B_INT["integration/<br/>QkdSecureChannel"]
+        B_APP["application/<br/>ApplicationService"]
+        B_INT -- "C1" --> B_APP
+    end
+
+    subgraph KME_B_BOX["Contenedor kme-b"]
+        direction TB
+        B_KME["physical/kme/<br/>KmeService (ETSI 014)"]
+        B_QKD["physical/bb84/<br/>Bb84Session (Bob)"]
+        B_QKD -- "C3" --> B_KME
+    end
+
+    A_INT -- "C2: ETSI 014 enc_keys (HTTPS)" --> A_KME
+    B_INT -- "C2: ETSI 014 dec_keys (HTTPS)" --> B_KME
+
+    A_INT == "C4: SecureEnvelope (canal clásico HTTPS/mTLS)" ==> B_INT
+    A_QKD -. "Canal cuántico (qubits)" .-> B_QKD
+    A_QKD <-. "Canal clásico BB84 (sifting, Cascade, PA)" .-> B_QKD
+    A_KME <-. "Sync key_IDs" .-> B_KME
+
+    classDef t1 fill:#ffebee,stroke:#c62828
+    classDef t2 fill:#fff8e1,stroke:#f9a825
+    classDef t3 fill:#e0f2f1,stroke:#00796b
+    class A_APP,B_APP t1
+    class A_INT,B_INT t2
+    class A_KME,B_KME,A_QKD,B_QKD t3

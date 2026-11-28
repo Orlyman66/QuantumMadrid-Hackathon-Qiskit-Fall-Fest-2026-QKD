@@ -1,0 +1,100 @@
+---
+title: Blockchain Cuántico sobre la red MadQCI
+---
+flowchart TB
+
+    %% ===================== RED MadQCI =====================
+    subgraph RED["Red MadQCI"]
+        direction LR
+        NA((Nodo A)) --- NB((Nodo B))
+        NA --- NC((Nodo C))
+        NA --- ND((Nodo D))
+        NB --- NC
+        NB --- ND
+        NC --- ND
+    end
+
+    %% ===================== CAPA DE SERVICIO =====================
+    subgraph BC["Blockchain Cuántico"]
+        direction TB
+        FDC["Firma digital cuántica"]
+        MPC["MPC<br/>(Multi-Party Computation)"]
+        subgraph CIA["Garantías"]
+            direction LR
+            CONF["Confidencialidad"]
+            INTEG["Integridad"]
+            DISP["Disponibilidad"]
+        end
+        FDC --> CIA
+        MPC --> CIA
+    end
+
+    RED ~~~ BC
+
+    %% ===================== NODO A (ALICE) =====================
+    subgraph ALICE["Nodo A (Alice)"]
+        direction TB
+        A_APP["Capa Aplicación<br/>Blockchain + PQC"]
+        A_API[/"ETSI GS QKD 014<br/>(API REST de entrega de claves)"/]
+        A_INT["Capa Integración"]
+        A_KME["KME<br/>(Key Management Entity)"]
+        A_FIS["Capa Física QKD<br/>Alg. Optimización"]
+        A_RNG{{"RNDGNR<br/>Generador de números aleatorios"}}
+
+        A_APP <--> A_API
+        A_API <--> A_INT
+        A_INT <--> A_KME
+        A_KME <--> A_FIS
+        A_RNG -.-> A_FIS
+    end
+
+    %% ===================== NODO B (BOB) =====================
+    subgraph BOB["Nodo B (Bob)"]
+        direction TB
+        B_APP["Capa Aplicación<br/>Blockchain + PQC"]
+        B_API[/"ETSI GS QKD 014<br/>(API REST de entrega de claves)"/]
+        B_INT["Capa Integración"]
+        B_KME["KME<br/>(Key Management Entity)"]
+        B_FIS["Capa Física QKD<br/>Alg. Optimización"]
+
+        B_APP <--> B_API
+        B_API <--> B_INT
+        B_INT <--> B_KME
+        B_KME <--> B_FIS
+    end
+
+    %% ===================== FLUJO DE DATOS CIFRADOS =====================
+    ENC["Datos + Key<br/>ENC (cifrado)"]
+    DEC["Datos + Key<br/>DEC (descifrado)"]
+
+    %% ===================== CONEXIONES =====================
+    BC <==> A_APP
+
+    A_APP <-.->|"HTTPS · TLS 1.3"| B_APP
+    A_INT <--> B_INT
+    A_FIS <-.->|"Canal QKD + Clásico"| B_FIS
+
+    A_KME -.-> ENC
+    ENC -.->|"Canal clásico"| DEC
+    DEC -.-> B_KME
+
+    %% ===================== ESTILOS =====================
+    classDef red fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef servicio fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef app fill:#ffebee,stroke:#c62828,color:#b71c1c
+    classDef api fill:#ede7f6,stroke:#5e35b1,color:#311b92
+    classDef integ fill:#fff8e1,stroke:#f9a825,color:#5d4037
+    classDef kme fill:#e0f2f1,stroke:#00796b,color:#004d40
+    classDef fisica fill:#fce4ec,stroke:#ad1457,color:#880e4f
+    classDef rng fill:#f5f5f5,stroke:#1565c0,color:#0d47a1
+    classDef datos fill:#e8f5e9,stroke:#2e7d32,stroke-dasharray:5 5,color:#1b5e20
+
+    class NA,NB,NC,ND red
+    class FDC,MPC,CONF,INTEG,DISP servicio
+    class A_APP,B_APP app
+    class A_API,B_API api
+    class A_INT,B_INT integ
+    class A_KME,B_KME kme
+    class A_FIS,B_FIS fisica
+    class A_RNG rng
+    class ENC,DEC datos
