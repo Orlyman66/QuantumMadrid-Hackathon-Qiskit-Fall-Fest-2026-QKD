@@ -5,6 +5,28 @@ Diagramas:
 - [`01_componentes.mmd`](01_componentes.mmd): componentes, qué equipo es dueño de cada uno y qué contrato los une.
 - [`02_secuencia_e2e.mmd`](02_secuencia_e2e.mmd): secuencia completa con el **canal cuántico** y el **canal clásico** separados.
 
+## 0. MVP ejecutable (`qnode/src/qnode/main.py`)
+
+```bash
+pip install -e . -e qnode                       # simulador proporcionado + qnode
+python -m qnode.main                            # Opción A: KMEs = simulador ETSI 014
+python -m qnode.main --mode bb84                # Opción B: la clave BB84 se deposita en los KMEs y cifra el mensaje
+python -m qnode.main --mode bb84 --eve          # espía intercept-resend -> QBER ~25 % -> aborto
+python -m qnode.main --noise 0.05 --qubits 8192 --message "..."
+```
+
+| Paso | Función | Equipo | Fichero |
+|---|---|---|---|
+| QRNG | `qrng_bits` | 3 | `physical/rng/qrng.py` |
+| BB84 (canal cuántico, sifting, QBER, Cascade, PA) | `run_bb84` | 3 | `physical/bb84/protocol.py` |
+| KME con almacén (opción B) | `create_store_kme_app` | 3 | `physical/kme/store_kme.py` |
+| ETSI 014 + `addKeys` | `enc_keys`, `dec_keys`, `kme_add_key` | 2 | `integration/etsi014_client.py` |
+| AES-256-GCM | `aes_gcm_encrypt`, `aes_gcm_decrypt` | 2 | `integration/cipher.py` |
+| Canal clásico (v1 en proceso, JSON) | `transmit` | 2 | `integration/classical_channel.py` |
+| Aplicación (luego MPC/OT) | `app_prepare`, `app_receive` | 1 | `application/messages.py` |
+
+Las clases-esqueleto de las secciones siguientes son la evolución prevista (v2) de estas funciones.
+
 ## 1. Principio rector
 
 Cada capa solo conoce **contratos** (`qnode/src/qnode/contracts/`), nunca las implementaciones de otra capa.
