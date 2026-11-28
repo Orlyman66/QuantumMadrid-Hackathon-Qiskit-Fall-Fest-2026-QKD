@@ -32,7 +32,11 @@ QBER_ABORT_THRESHOLD = QBER_ABORT_UPPER  # compatibilidad: el umbral se aplica a
 class QberTooHighError(Exception):
     def __init__(self, qber: float, estimate: Optional[FiniteKeyEstimate] = None) -> None:
         cota = f" (cota superior Z={estimate.upper_z:.2%}, X={estimate.upper_x:.2%})" if estimate else ""
-        super().__init__(f"QBER {qber:.2%}{cota} > {QBER_ABORT_UPPER:.0%}: posible espía, se aborta")
+        # Si el QBER observado es bajo, lo que supera el umbral es la incertidumbre estadística.
+        self.small_sample = qber <= QBER_ABORT_UPPER / 2
+        causa = ("muestra de test insuficiente para acotar el QBER: envía más qubits (--qubits)"
+                 if self.small_sample else "posible espía")
+        super().__init__(f"QBER {qber:.2%}{cota} > {QBER_ABORT_UPPER:.0%}: {causa}, se aborta")
         self.qber = qber
         self.estimate = estimate
 

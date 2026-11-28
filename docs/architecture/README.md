@@ -5,20 +5,22 @@ Diagramas:
 - [`01_componentes.mmd`](01_componentes.mmd): componentes, qué equipo es dueño de cada uno y qué contrato los une.
 - [`02_secuencia_e2e.mmd`](02_secuencia_e2e.mmd): secuencia completa con el **canal cuántico** y el **canal clásico** separados.
 
-## 0. MVP ejecutable (`qnode/src/qnode/main.py`)
+## 0. Cómo ejecutarlo
+
+> **Guía completa de instalación y ejecución: [`qnode/README.md`](../../qnode/README.md)**
+> (demo Alice → Bob, demo de seguridad, estudio BB84 con Qiskit/IBM, Colab, tests y problemas frecuentes).
 
 ```bash
-pip install -e . -e qnode                       # simulador proporcionado + qnode
-python -m qnode.main                            # Opción A: KMEs = simulador ETSI 014
-python -m qnode.main --mode bb84                # Opción B: la clave BB84 se deposita en los KMEs y cifra el mensaje
-python -m qnode.main --mode bb84 --eve          # espía intercept-resend -> QBER ~25 % -> aborto
-python -m qnode.main --noise 0.05 --qubits 8192 --message "..."
+pip install -e . -e "./qnode[physical,dev]"
+python -m qnode.main --mode bb84          # flujo completo: BB84 -> KMEs -> ETSI 014 -> AES-GCM
 ```
+
+Flujo de `qnode/src/qnode/main.py`, paso a paso:
 
 | Paso | Función | Equipo | Fichero |
 |---|---|---|---|
 | QRNG | `qrng_bits` | 3 | `physical/rng/qrng.py` |
-| BB84 (canal cuántico, sifting, QBER, Cascade, PA) | `run_bb84` | 3 | `physical/bb84/protocol.py` |
+| BB84 (canal, sifting, QBER con cotas de clave finita, Cascade/Hamming, Toeplitz) | `run_bb84` | 3 | `physical/bb84/protocol.py` |
 | KME con almacén (opción B) | `create_store_kme_app` | 3 | `physical/kme/store_kme.py` |
 | ETSI 014 + `addKeys` | `enc_keys`, `dec_keys`, `kme_add_key` | 2 | `integration/etsi014_client.py` |
 | AES-256-GCM | `aes_gcm_encrypt`, `aes_gcm_decrypt` | 2 | `integration/cipher.py` |
@@ -87,7 +89,7 @@ El `header` completo va como **AAD** en AES-GCM. La clave **nunca** viaja.
 ├── src/quantummadrid_upm_…_qkd/   # RECURSO PROPORCIONADO (simulador ETSI 014 + QRNG). No tocar.
 ├── arquitectura_blockchain_cuantico.mmd
 ├── docs/architecture/              # este documento + diagramas
-├── docker-compose.yml              # perfiles: sim | bb84
+├── docker-compose.yml              # perfiles: sim | bb84 (PENDIENTE: node/main.py aún es esqueleto)
 ├── docker/
 │   ├── kme-sim.Dockerfile          # simulador proporcionado como KME
 │   └── qnode.Dockerfile            # imagen única: qnode-node / qnode-kme
@@ -104,7 +106,7 @@ El `header` completo va como **AAD** en AES-GCM. La clave **nunca** viaja.
     └── tests/contract/             # suites que toda implementación de un contrato debe pasar
 ```
 
-Despliegue: `node-a` y `node-b` usan la **misma imagen** y solo cambian las variables `QNODE_*`.
+Despliegue (objetivo; hoy no arranca porque `node/main.py` y `node/bootstrap.py` son esqueletos): `node-a` y `node-b` usan la **misma imagen** y solo cambian las variables `QNODE_*`.
 Se comunican por la red `classical`. Los KMEs BB84 usan además la red `quantum` (canal cuántico simulado).
 
 Hoja de ruta para no bloquearse:

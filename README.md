@@ -8,6 +8,9 @@
 [![Code quality and security checks](https://img.shields.io/github/actions/workflow/status/RafaelJVicente/QuantumMadrid-UPM-Hackathon-Qiskit-Fall-Fest-2025-QKD/code_quality.yml?branch=main&label=code+quality+and+security+checks)](https://github.com/RafaelJVicente/QuantumMadrid-UPM-Hackathon-Qiskit-Fall-Fest-2025-QKD/actions)
 ---
 
+> **🧭 Proyecto del equipo (`qnode`)**: nodo QKD de 3 capas (MPC/OT · ETSI GS QKD 014 + AES-GCM + mTLS · BB84 con Qiskit/IBM)
+> construido sobre este simulador. **Cómo ejecutarlo: [`qnode/README.md`](qnode/README.md)** · Arquitectura: [`docs/architecture/README.md`](docs/architecture/README.md)
+
 ## 🌐 Idioma / Language
 
 🇪🇸 [Español](#-español) | 🇬🇧 [English](#-english)
