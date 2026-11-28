@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=80.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qnode"
+version = "0.1.0"
+description = "Nodo QKD de 3 capas (Aplicación MPC/OT, Integración ETSI 014, Física BB84)"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi~=0.121.0",
+    "pydantic~=2.12.4",
+    "uvicorn[standard]~=0.38.0",
+    "httpx~=0.28",
+    "cryptography>=44",
+]
+
+[project.optional-dependencies]
+physical = ["qiskit>=1.3", "qiskit-aer>=0.15", "numpy>=1.26"]
+dev = ["pytest>=8", "ruff~=0.14.3", "mypy~=1.18.2", "import-linter>=2.1"]
+
+[project.scripts]
+qnode-node = "qnode.node.main:main"
+qnode-kme = "qnode.node.main:kme_main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+# Hace cumplir la Separation of Concerns en CI: `lint-imports`
+[tool.importlinter]
+root_package = "qnode"
+
+[[tool.importlinter.contracts]]
+name = "Las capas solo se comunican a través de qnode.contracts"
+type = "independence"
+modules = ["qnode.application", "qnode.integration", "qnode.physical"]

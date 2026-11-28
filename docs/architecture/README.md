@@ -1,0 +1,117 @@
+# Arquitectura: comunicación segura Nodo A → Nodo B (MPC/OT · ETSI GS QKD 014 · BB84)
+
+Diagramas:
+- [`../../arquitectura_blockchain_cuantico.mmd`](../../arquitectura_blockchain_cuantico.mmd): visión general (la del equipo).
+- [`01_componentes.mmd`](01_componentes.mmd): componentes, qué equipo es dueño de cada uno y qué contrato los une.
+- [`02_secuencia_e2e.mmd`](02_secuencia_e2e.mmd): secuencia completa con el **canal cuántico** y el **canal clásico** separados.
+
+## 1. Principio rector
+
+Cada capa solo conoce **contratos** (`qnode/src/qnode/contracts/`), nunca las implementaciones de otra capa.
+Lo hace cumplir `import-linter` (`[tool.importlinter]` en `qnode/pyproject.toml`). El único módulo que
+conoce todas las implementaciones es el *composition root* `qnode/node/bootstrap.py`.
+
+```
+application ─┐
+integration ─┼──► contracts   (única dependencia permitida entre equipos)
+physical    ─┘
+node/bootstrap ──► todo (cablea mock o real según configuración)
+```
+
+## 2. Contratos
+
+| Id | Entre | Forma | Fichero | Mock para trabajar en paralelo |
+|----|-------|-------|---------|--------------------------------|
+| **C1** | Equipo 1 ↔ Equipo 2 | Python `Protocol` en el mismo proceso | `contracts/app_integration.py` | `mocks.LoopbackSecureChannel` |
+| **C2** | Equipo 2 ↔ Equipo 3 | HTTP ETSI 014 (wire) + `KeyProviderPort` | `contracts/integration_kme.py` | **El simulador proporcionado** + `mocks.InMemoryKeyProvider` |
+| **C3** | BB84 → KME (interno Equipo 3) | `QkdLinkPort` / `KeySinkPort` | `contracts/qkd_kme.py` | `mocks.FakeQkdLink` |
+| **C4** | Integración A ↔ Integración B | HTTP JSON `SecureEnvelope` | `contracts/peer_envelope.py` | — (los dos extremos son del Equipo 2) |
+
+### C1: Aplicación ↔ Integración
+```python
+SecureChannelPort.send(OutboundMessage) -> DeliveryReceipt      # implementa Equipo 2
+MessageHandlerPort.on_message(InboundMessage) -> None           # implementa Equipo 1
+```
+La Aplicación envía y recibe **bytes opacos**. Nunca ve claves, key_IDs para cifrar ni AES.
+Errores que puede recibir: `KeyExhaustedError` (reintentable), `PeerUnreachableError` (reintentable), `DeliveryRejectedError`.
+
+### C2: Integración ↔ KME (ETSI GS QKD 014)
+El KME BB84 del Equipo 3 debe ser un **drop-in replacement** del simulador: mismas rutas y el mismo JSON.
+```
+GET /api/v1/keys/{slave_SAE_ID}/enc_keys?number=1&size=256
+GET /api/v1/keys/{master_SAE_ID}/dec_keys?key_ID=<uuid>
+→ 200 {"keys":[{"key_ID":"<uuid>","key":"<base64 32B>"}]}
+Errores acordados: 400 · 401 · 404 (key_ID desconocido) · 503 (pool agotado, Retry-After)
+```
+La suite `tests/contract/test_key_provider_contract.py` se ejecuta contra las tres implementaciones.
+
+### C4: sobre entre nodos (canal clásico)
+```json
+{
+  "header": {"version":1,"msg_id":"…","src_node":"A","dst_node":"B","src_sae_id":"sae-a",
+             "dst_sae_id":"sae-b","key_ids":["…"],"cipher_suite":"AES-256-GCM",
+             "content_type":"application/x-mpc-share","correlation_id":"mpc-42:r1",
+             "metadata":{},"timestamp":"2026-11-28T10:00:00Z"},
+  "nonce": "<b64 12B>",
+  "ciphertext": "<b64 ct||tag>"
+}
+```
+El `header` completo va como **AAD** en AES-GCM. La clave **nunca** viaja.
+
+## 3. Estructura del repositorio (monorepo)
+
+```
+.
+├── src/quantummadrid_upm_…_qkd/   # RECURSO PROPORCIONADO (simulador ETSI 014 + QRNG). No tocar.
+├── arquitectura_blockchain_cuantico.mmd
+├── docs/architecture/              # este documento + diagramas
+├── docker-compose.yml              # perfiles: sim | bb84
+├── docker/
+│   ├── kme-sim.Dockerfile          # simulador proporcionado como KME
+│   └── qnode.Dockerfile            # imagen única: qnode-node / qnode-kme
+└── qnode/
+    ├── pyproject.toml              # + import-linter (SoC)
+    ├── src/qnode/
+    │   ├── contracts/              # COMPARTIDO: C1, C2, C3, C4, errores
+    │   ├── application/            # EQUIPO 1: service, mpc/, ot/, ledger/, api
+    │   ├── integration/            # EQUIPO 2: secure_channel, kme_client, crypto/, envelope_codec,
+    │   │                           #           replay_guard, peer_transport, peer_api
+    │   ├── physical/               # EQUIPO 3: bb84/, kme/, rng/, optimization/
+    │   ├── mocks/                  # un doble por contrato
+    │   └── node/                   # composition root: config, bootstrap, main
+    └── tests/contract/             # suites que toda implementación de un contrato debe pasar
+```
+
+Despliegue: `node-a` y `node-b` usan la **misma imagen** y solo cambian las variables `QNODE_*`.
+Se comunican por la red `classical`. Los KMEs BB84 usan además la red `quantum` (canal cuántico simulado).
+
+Hoja de ruta para no bloquearse:
+
+| Semana | Equipo 1 | Equipo 2 | Equipo 3 |
+|---|---|---|---|
+| 1 | MPC/OT contra `LoopbackSecureChannel` | Cliente ETSI contra el **simulador**; AES-GCM; sobre C4 | BB84 puro (`postprocessing.py`) + KME con `FakeQkdLink` |
+| 2 | Integración real (`channel=qkd`) | E2E A→B con `--profile sim` | KME pasa la suite C2; BB84 con Qiskit |
+| 3 | Demo | Endurecimiento (mTLS, reintentos) | `--profile bb84`, Eve y QBER en la demo |
+
+## 4. Riesgos arquitectónicos
+
+| # | Riesgo | Impacto | Mitigación |
+|---|--------|---------|------------|
+| **R1** | **El simulador proporcionado no es seguro**: `dec_keys` calcula `Random(seed=key_ID.int)` (Mersenne Twister). Como el `key_ID` viaja en claro en el sobre, **cualquiera que vea el canal clásico puede recalcular la clave**. | Total en el perfil `sim` | Usarlo solo como mock funcional. En la demo, explicarlo y enseñar `--profile bb84`. Nunca presentarlo como seguro. |
+| **R2** | **Desincronización de `key_ID`**: el KME-A entrega una clave que el KME-B todavía no tiene (BB84 terminó en A pero falta la confirmación en B). | 404 en `dec_keys` y mensaje perdido | Estado `PENDING→READY`: `enc_keys` solo entrega claves **confirmadas por ambos** KMEs. Si llega un 409 `KEY_NOT_AVAILABLE`, A reintenta con una clave nueva (`max_key_retries`). |
+| **R3** | **Agotamiento del pool por MPC/OT**: OT y MPC son protocolos de muchas rondas, y una clave por mensaje vacía el pool más rápido de lo que BB84 simulado lo rellena. | 503 en cascada y protocolo MPC bloqueado | (a) `KeyPoolReplenisher` con *watermarks* bajo y alto. (b) Backoff con `retry_after`. (c) Si hace falta, usar la clave QKD como **clave de sesión** con un ratchet HKDF durante N mensajes, en vez de una clave por mensaje (decisión de equipo: más rendimiento a cambio de perder la propiedad "una clave por mensaje"). (d) Agrupar las rondas OT. |
+| **R4** | **Reutilización de clave o nonce en AES-GCM** | Rompe la confidencialidad y la integridad | El KME marca `CONSUMED` y borra la clave. El emisor no cachea claves. Nonce aleatorio. Test de contrato `test_key_cannot_be_consumed_twice`. |
+| **R5** | **Latencia de BB84 con Qiskit**: un circuito por qubit es inviable. | Rendimiento de claves muy bajo | Lotes de circuitos o un simulador *statevector* vectorizado. Ejecutar BB84 **fuera de la ruta crítica** (fase 0, asíncrona). Nunca hacer BB84 bajo demanda en `enc_keys`. |
+| **R6** | **Canal clásico BB84 sin autenticar** | MITM: Eve suplanta a Bob y QKD no aporta nada | MAC (HMAC o Wegman-Carter) en `Bb84ClassicalMessage` con una clave pre-compartida inicial, y luego con claves reservadas del propio pool. |
+| **R7** | **QBER alto, transitorio o por Eve** | Lotes descartados en bucle y pool vacío | Aborto si QBER > 11 %. Telemetría hacia `LinkOptimizer`. Exponer el estado en `/status` para que el Equipo 2 degrade de forma controlada. |
+| **R8** | **AAD no canónica**: A y B serializan el header de forma distinta. | Fallo de tag en el 100 % de los mensajes, difícil de depurar | Un único `EnvelopeCodec.aad()` (JSON con claves ordenadas y sin espacios) y test de *golden bytes*. |
+| **R9** | **Confusión de SAE IDs**: `enc_keys` lleva el **slave** (B) y `dec_keys` el **master** (A). | 401/404 | `src_sae_id` y `dst_sae_id` explícitos en el header. `PeerDirectory` como única fuente. |
+| **R10** | **Replay del sobre** | Doble entrega de una share MPC | `ReplayGuard` (`msg_id` + ventana temporal) y estado `CONSUMED` del `key_ID`. |
+| **R11** | **TLS autofirmado del simulador** | Tentación de `verify=False` permanente | CA propia de desarrollo montada en los contenedores. `verify=False` solo detrás de un *flag* explícito de desarrollo. |
+| **R12** | **Fuga de claves en logs** (el simulador hace `logging.info(f'Generated QKD key {key}')`) | Exposición de claves | `QKey.material` con `repr=False`. No loguear DTOs de clave en `qnode`. |
+| **R13** | **Dependencia circular en el bootstrap**: el canal necesita el handler y el handler necesita el canal. | Cableado frágil | Inyección diferida (setter o *lazy provider*) solo en `bootstrap.py`. |
+
+## 5. Pendiente de definir
+- Diseño concreto de MPC (aditivo o Shamir) y el protocolo OT (Equipo 1). Los esqueletos dejan las dos opciones abiertas.
+- Endpoints exactos de la API proporcionada si difieren del simulador del repo (por ejemplo `/status` o POST en `dec_keys`).
+- Política de claves: una por mensaje (por defecto) o clave de sesión con ratchet (R3).

@@ -1,0 +1,117 @@
+---
+title: Secuencia end-to-end Nodo A -> Nodo B (MPC/OT -> ETSI 014 -> BB84 -> AES-256-GCM)
+---
+sequenceDiagram
+    autonumber
+
+    box rgb(255,235,238) Nodo A (Alice)
+        participant APP_A as Capa Aplicación A<br/>(Equipo 1: MPC/OT)
+        participant INT_A as Capa Integración A<br/>(Equipo 2: SecureChannel)
+        participant KME_A as KME A<br/>(Equipo 3: ETSI 014 server)
+        participant QKD_A as QKD Alice<br/>(Equipo 3: BB84)
+    end
+
+    box rgb(232,245,233) Canales entre nodos
+        participant QCH as Canal Cuántico<br/>(qubits, simulado Qiskit)
+        participant CCH as Canal Clásico<br/>(HTTPS · TLS 1.3, autenticado)
+    end
+
+    box rgb(227,242,253) Nodo B (Bob)
+        participant QKD_B as QKD Bob<br/>(Equipo 3: BB84)
+        participant KME_B as KME B<br/>(Equipo 3: ETSI 014 server)
+        participant INT_B as Capa Integración B<br/>(Equipo 2: SecureChannel)
+        participant APP_B as Capa Aplicación B<br/>(Equipo 1: MPC/OT)
+    end
+
+    %% =====================================================================
+    rect rgb(252,228,236)
+    Note over QKD_A,QKD_B: FASE 0 — Provisión de claves (ASÍNCRONA, en background, ANTES de cualquier mensaje)
+    loop Mientras pool < umbral_alto
+        QKD_A->>QKD_A: QRNG -> bits aleatorios a[i] y bases α[i]
+        QKD_A->>QCH: Envía qubits |ψ(a[i], α[i])⟩
+        QCH->>QKD_B: Qubits (ruido / Eve opcional)
+        QKD_B->>QKD_B: QRNG -> bases β[i]; mide -> b[i]
+        QKD_B->>CCH: Bases β[] (NUNCA los bits)
+        CCH->>QKD_A: Bases β[]
+        QKD_A->>CCH: Máscara de coincidencia α==β (sifting)
+        CCH->>QKD_B: Máscara
+        QKD_A->>CCH: Muestra para estimar QBER
+        CCH->>QKD_B: Muestra
+        alt QBER > 11 %
+            QKD_B-->>QKD_A: ABORT (posible espía) — descartar lote
+        else QBER aceptable
+            QKD_A->>QKD_B: Reconciliación (Cascade) por CCH
+            QKD_A->>QKD_B: Amplificación de privacidad (seed hash universal) por CCH
+            QKD_A->>QKD_A: Trocea en bloques de 256 bits y asigna key_ID (UUID)
+            QKD_A->>QKD_B: key_IDs del lote + hash de confirmación por CCH
+            QKD_A->>KME_A: deposit([(key_ID, key)])  [contrato QkdLinkPort]
+            QKD_B->>KME_B: deposit([(key_ID, key)])
+            KME_A->>KME_B: Confirmación de sincronía (key_IDs disponibles en ambos)
+            Note over KME_A,KME_B: Solo claves CONFIRMADAS en ambos KMEs pasan a estado READY
+        end
+    end
+    end
+
+    %% =====================================================================
+    rect rgb(255,235,238)
+    Note over APP_A: FASE 1 — Preparación del dato de negocio (privada)
+    APP_A->>APP_A: MPC: secret sharing del input / OT para la parte de B
+    APP_A->>INT_A: send(OutboundMessage{dst_node=B, payload, content_type, correlation_id})  [contrato SecureChannelPort]
+    end
+
+    %% =====================================================================
+    rect rgb(255,248,225)
+    Note over INT_A,KME_A: FASE 2 — Obtención de clave (ETSI GS QKD 014)
+    INT_A->>KME_A: GET /api/v1/keys/{SAE_B}/enc_keys?number=1&size=256
+    alt Pool vacío
+        KME_A-->>INT_A: 503 Service Unavailable
+        INT_A-->>APP_A: KeyExhaustedError (reintentable, con retry_after)
+    else Clave disponible
+        KME_A->>KME_A: Marca key_ID como RESERVED_BY_MASTER
+        KME_A-->>INT_A: 200 {"keys":[{"key_ID": K, "key": base64}]}
+    end
+    end
+
+    %% =====================================================================
+    rect rgb(255,248,225)
+    Note over INT_A: FASE 3 — Cifrado
+    INT_A->>INT_A: nonce = 96 bits aleatorios<br/>AAD = header (version, msg_id, src, dst, key_ID, ts)<br/>ct||tag = AES-256-GCM(key, nonce, payload, AAD)
+    INT_A->>INT_A: Borra (zeroize) la clave de memoria
+    end
+
+    %% =====================================================================
+    rect rgb(232,245,233)
+    Note over INT_A,INT_B: FASE 4 — Transporte por CANAL CLÁSICO (la clave NUNCA viaja)
+    INT_A->>CCH: POST /peer/v1/envelopes  SecureEnvelope{header, nonce, ciphertext}
+    CCH->>INT_B: SecureEnvelope
+    INT_B->>INT_B: Valida esquema, versión, dst==self, anti-replay (msg_id, ts)
+    end
+
+    %% =====================================================================
+    rect rgb(255,248,225)
+    Note over INT_B,KME_B: FASE 5 — Recuperación de clave por key_ID (ETSI 014)
+    INT_B->>KME_B: GET /api/v1/keys/{SAE_A}/dec_keys?key_ID=K
+    alt key_ID desconocido / no sincronizado
+        KME_B-->>INT_B: 404 / 400
+        INT_B-->>CCH: 409 KEY_NOT_AVAILABLE (A puede reintentar con otro key_ID)
+    else OK
+        KME_B->>KME_B: Marca key_ID como CONSUMED (uso único)
+        KME_B-->>INT_B: 200 {"keys":[{"key_ID": K, "key": base64}]}
+    end
+    end
+
+    %% =====================================================================
+    rect rgb(227,242,253)
+    Note over INT_B,APP_B: FASE 6 — Descifrado y entrega
+    INT_B->>INT_B: payload = AES-256-GCM.decrypt(key, nonce, ct||tag, AAD)
+    alt Tag inválido
+        INT_B-->>CCH: 422 INTEGRITY_FAILURE
+    else Íntegro
+        INT_B->>APP_B: on_message(InboundMessage{src_node=A, payload, key_ID, correlation_id})  [contrato MessageHandlerPort]
+        APP_B->>APP_B: MPC: combina shares / completa OT
+        APP_B-->>INT_B: ack
+        INT_B-->>CCH: 202 DeliveryReceipt{msg_id, status=DELIVERED}
+        CCH-->>INT_A: DeliveryReceipt
+        INT_A-->>APP_A: DeliveryReceipt
+    end
+    end

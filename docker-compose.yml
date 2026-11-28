@@ -1,0 +1,65 @@
+# Despliegue local de 2 nodos. Perfiles:
+#   docker compose --profile sim  up   -> KMEs = simulador proporcionado (hoy)
+#   docker compose --profile bb84 up   -> KMEs = KME BB84 del Equipo 3 (cuando esté)
+# Ambos perfiles exponen los MISMOS hostnames (kme-a, kme-b): los nodos no cambian.
+
+x-node: &node
+  build: { context: ., dockerfile: docker/qnode.Dockerfile }
+  command: ["qnode-node"]
+  networks: [classical]
+
+services:
+  # ---------------------------------------------------------------- KMEs: simulador
+  # Seguro tener 2 instancias: dec_keys deriva la clave de forma determinista del key_ID.
+  kme-a-sim:
+    profiles: [sim]
+    build: { context: ., dockerfile: docker/kme-sim.Dockerfile }
+    networks: { classical: { aliases: [kme-a] } }
+  kme-b-sim:
+    profiles: [sim]
+    build: { context: ., dockerfile: docker/kme-sim.Dockerfile }
+    networks: { classical: { aliases: [kme-b] } }
+
+  # ---------------------------------------------------------------- KMEs: BB84 (Equipo 3)
+  kme-a-bb84:
+    profiles: [bb84]
+    build: { context: ., dockerfile: docker/qnode.Dockerfile, args: { EXTRAS: physical } }
+    command: ["qnode-kme"]
+    environment:
+      QKME_ROLE: alice
+      QKME_LOCAL_SAE: sae-a
+      QKME_PEER_URL: https://kme-b:22222
+    networks: { classical: { aliases: [kme-a] }, quantum: {} }
+  kme-b-bb84:
+    profiles: [bb84]
+    build: { context: ., dockerfile: docker/qnode.Dockerfile, args: { EXTRAS: physical } }
+    command: ["qnode-kme"]
+    environment:
+      QKME_ROLE: bob
+      QKME_LOCAL_SAE: sae-b
+      QKME_PEER_URL: https://kme-a:22222
+    networks: { classical: { aliases: [kme-b] }, quantum: {} }
+
+  # ---------------------------------------------------------------- Nodos (mismo binario)
+  node-a:
+    <<: *node
+    profiles: [sim, bb84]
+    ports: ["8443:8443"]
+    environment:
+      QNODE_NODE_ID: A
+      QNODE_SAE_ID: sae-a
+      QNODE_KME_URL: https://kme-a:22222
+      QNODE_PEERS: '[{"node_id":"B","sae_id":"sae-b","url":"https://node-b:8443"}]'
+  node-b:
+    <<: *node
+    profiles: [sim, bb84]
+    ports: ["9443:8443"]
+    environment:
+      QNODE_NODE_ID: B
+      QNODE_SAE_ID: sae-b
+      QNODE_KME_URL: https://kme-b:22222
+      QNODE_PEERS: '[{"node_id":"A","sae_id":"sae-a","url":"https://node-a:8443"}]'
+
+networks:
+  classical: {}   # Canal clásico: mensajes C4 + ETSI 014 + post-procesado BB84
+  quantum: {}     # "Canal cuántico" simulado (solo KMEs BB84)
