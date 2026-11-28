@@ -212,3 +212,5 @@ __marimo__/
 results_bb84/
 # Ficheros de clave exportados: contienen material de clave EN CLARO
 key_BB84*.json
+# Ficheros temporales de trabajo (p. ej. código original ya integrado en qnode/)
+tmp/
