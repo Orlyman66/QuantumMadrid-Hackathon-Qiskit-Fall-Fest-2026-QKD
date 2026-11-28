@@ -184,3 +184,35 @@ lint-imports                           # las capas solo se comunican por qnode.c
 - Fixtures C2 contra el simulador y contra el KME del Equipo 3 (con mTLS).
 - `node/bootstrap.py` y `NodeSettings.from_env()` para el despliegue Docker; hoy el cableado está en `node/local_cluster.py`.
 - Derivación híbrida QKD + ML-KEM (`HybridQkdPqcKeyDeriver`).
+
+## 7. Capa 3 · BB84 integrado (Equipo 3, Q-Sentinel)
+
+El algoritmo del equipo (`BB84_IBM_Qiskit.py`, su Colab y `key_BB84.json`) se ha repartido por la Capa Física
+de `qnode`. Solo importa de `qnode.contracts` y de la propia capa física: `lint-imports` sigue sin violaciones.
+
+| Pieza | Fichero | Qué hace |
+|---|---|---|
+| Análisis de seguridad | `physical/bb84/security.py` | Ataque colectivo de Pauli de Eve (Holevo óptimo) y cotas de clave finita de Clopper-Pearson; aborta si la cota superior del QBER supera el 8 % |
+| Post-procesado | `physical/bb84/postprocessing.py` | Reconciliación Cascade (por defecto) o Hamming(7,4), verificación y amplificación de privacidad con hash de Toeplitz |
+| Protocolo | `physical/bb84/protocol.py` | `run_bb84`: canal (NumPy), sifting, QBER por base, reconciliación y troceado del presupuesto secreto en claves de 256 bits |
+| Qiskit / IBM | `physical/bb84/qiskit_channel.py` | Circuito de 3 qubits con el ataque de Eve: validación Statevector y ejecución en un QPU real (QBER de Bob) |
+| Alg. Optimización | `physical/optimization/adaptive_controller.py` | Controlador adaptativo de bits de test: ahorra pilotos sin aceptar bloques inseguros |
+| Estudio | `physical/experiments/bb84_study.py` | Todos los resultados (CSV, JSON y gráficas) en `results_bb84/` |
+| Fichero de clave | `physical/kme/key_file.py` | Formato `key_BB84.json`, validado (UUID, 256 bits, huella SHA-256, estado PASS) |
+| Colab | `qnode/notebooks/BB84_IBM_Colab.ipynb` | Instala el repositorio, ejecuta el estudio, se conecta a IBM y exporta una clave |
+
+```bash
+pip install -e . -e "./qnode[physical]"
+python -m qnode.main --mode bb84                              # 1 lote BB84 -> ~25 claves en los KMEs
+python -m qnode.main --mode bb84 --noise 0.002 --reconciler hamming
+python -m qnode.main --key-file key_BB84.json                 # clave exportada desde el Colab
+python -m qnode.physical.experiments.bb84_study --qiskit      # estudio completo (--hardware: QPU de IBM)
+```
+
+Cambios respecto al código original:
+- **`key_demo()` generaba la clave con `seed=2026` fijo**, así que cualquiera con el código podía reproducirla (la de `key_BB84.json` se reproduce exactamente). Además no simulaba qubits ni bases. Ahora la clave sale de `run_bb84`, con QRNG y semilla de amplificación de `secrets`.
+- **El KME de demostración (tokens Bearer, rutas `/bob/` fijas) se ha sustituido por nuestro `store_kme`**, que cumple el contrato C2. La autenticación del SAE es mTLS (Capa 2).
+- **`ibm_hardware` ignoraba la sesión de IBM abierta en el Colab** (creaba otra con la cuenta guardada). Ahora recibe `service`.
+- **La reconciliación Hamming filtra 3/7 de la clave por pasada**: solo deja presupuesto con QBER ≲ 0,5 % (su demo usaba 0,2 %). Por eso el valor por defecto es Cascade.
+- El umbral de aborto pasa del 11 % asintótico al 8 % sobre la cota superior de clave finita, el criterio del equipo.
+- El hardware de IBM **caracteriza** el canal con el ataque de Eve; no genera la clave. Por eso los ficheros exportados llevan `mode: DEMO_ONLY`.

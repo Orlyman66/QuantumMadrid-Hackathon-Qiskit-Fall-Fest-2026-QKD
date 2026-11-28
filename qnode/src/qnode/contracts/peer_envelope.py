@@ -5,6 +5,8 @@ Endpoint expuesto por cada nodo:
                                                      -> 409 KEY_NOT_AVAILABLE
                                                      -> 422 INTEGRITY_FAILURE
                                                      -> 400 VALIDATION / REPLAY
+                                                     -> 403 IDENTITY_MISMATCH (el certificado mTLS
+                                                        no corresponde a header.src_sae_id)
 
 Reglas:
   - La CLAVE NUNCA viaja. Solo el key_ID (público, no secreto).
@@ -65,6 +67,8 @@ class PeerErrorCode(str, Enum):
     REPLAY_DETECTED = "REPLAY_DETECTED"
     UNSUPPORTED_VERSION = "UNSUPPORTED_VERSION"
     HANDLER_REJECTED = "HANDLER_REJECTED"
+    IDENTITY_MISMATCH = "IDENTITY_MISMATCH"  # Capa 2: el emisor autenticado por mTLS no es quien dice el sobre
+    WRONG_DESTINATION = "WRONG_DESTINATION"
 
 
 class PeerErrorDTO(BaseModel):

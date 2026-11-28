@@ -19,7 +19,7 @@ PROPIEDAD: compartida (Equipo 2 + Equipo 3).
 """
 from __future__ import annotations
 
-from typing import List, Optional, Protocol, Sequence, runtime_checkable
+from typing import Any, Dict, List, Optional, Protocol, Sequence, runtime_checkable
 
 from pydantic import BaseModel
 
@@ -53,7 +53,7 @@ class Etsi014StatusDTO(BaseModel):
 
 class Etsi014ErrorDTO(BaseModel):
     message: str
-    details: Optional[List[dict]] = None
+    details: Optional[List[Dict[str, Any]]] = None
 
 
 # ------------------------------------------------------------------ Puerto (código)
