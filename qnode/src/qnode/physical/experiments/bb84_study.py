@@ -128,7 +128,9 @@ def run_study(out: Path | str = "results_bb84", qiskit: bool = False, hardware: 
         try:
             hrows = ibm_hardware(p, shots, backend_name, service)
             _write_csv(out / "ibm_hardware.csv", hrows)
-            external["hardware"] = {"status": "executed", "backend": hrows[0]["backend"], "job_id": hrows[0]["job_id"]}
+            external["hardware"] = {"status": "executed", "backend": hrows[0]["backend"], "job_id": hrows[0]["job_id"],
+                                    "shots": shots, "qber_mean": float(np.mean([r["qber"] for r in hrows])),
+                                    "qber_ideal_mean": float(np.mean([r["qber_ideal"] for r in hrows]))}
         except Exception as exc:  # noqa: BLE001
             external["hardware"] = {"status": "error", "message": str(exc)}
     _save_json(out / "external.json", external)
