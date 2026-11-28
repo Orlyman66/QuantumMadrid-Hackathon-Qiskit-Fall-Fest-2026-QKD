@@ -47,4 +47,5 @@ class QKey:
     material: bytes = field(repr=False)  # repr=False: nunca loguear la clave.
 
     def __post_init__(self) -> None:
-        raise NotImplementedError("Validar tamaño de material (invariante)")
+        if len(self.material) * 8 != QKD_KEY_SIZE_BITS:
+            raise ValueError(f"Una QKey debe tener {QKD_KEY_SIZE_BITS} bits, no {len(self.material) * 8}")

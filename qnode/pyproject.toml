@@ -13,10 +13,13 @@ dependencies = [
     "uvicorn[standard]~=0.38.0",
     "httpx~=0.28",
     "cryptography>=44",
+    "numpy>=1.26",
+    "scipy>=1.11",
 ]
 
 [project.optional-dependencies]
-physical = ["qiskit>=1.3", "qiskit-aer>=0.15", "numpy>=1.26"]
+# Qiskit / IBM Quantum y gráficas del estudio BB84 (physical/bb84/qiskit_channel.py, experiments/)
+physical = ["qiskit>=1.3", "qiskit-ibm-runtime>=0.30", "matplotlib>=3.8", "pandas>=2.1"]
 dev = ["pytest>=8", "ruff~=0.14.3", "mypy~=1.18.2", "import-linter>=2.1"]
 
 [project.scripts]

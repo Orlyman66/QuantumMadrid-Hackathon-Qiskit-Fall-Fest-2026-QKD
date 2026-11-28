@@ -29,6 +29,7 @@ class ContentType(str, Enum):
     MPC_SHARE = "application/x-mpc-share"
     OT_MESSAGE = "application/x-ot-message"
     LEDGER_BLOCK = "application/x-ledger-block"
+    HSM_BACKUP = "application/x-hsm-backup"  # Capa 1: réplica de copia de seguridad entre CPD
     RAW = "application/octet-stream"
 
 
