@@ -5,7 +5,7 @@ La arquitectura está en [`docs/architecture/README.md`](../docs/architecture/RE
 
 Índice:
 1. [Instalación](#1-instalación)
-2. [Demo principal: Alice → Bob](#2-demo-principal-alice--bob)
+2. [Demo principal: Alice → Bob](#2-demo-principal-alice--bob) · [interfaz web](#22-interfaz-web-para-la-presentación)
 3. [Demo de seguridad de las capas 1 y 2](#3-demo-de-seguridad-de-las-capas-1-y-2)
 4. [Estudio BB84 con Qiskit e IBM Quantum](#4-estudio-bb84-con-qiskit-e-ibm-quantum)
 5. [Google Colab](#5-google-colab)
@@ -111,6 +111,26 @@ python -m qnode.main --kme-a-url https://127.0.0.1:22222 --kme-b-url https://127
 
 El simulador usa un certificado autofirmado y la demo no lo verifica. Solo es aceptable en desarrollo (riesgo R11).
 Swagger del simulador: https://127.0.0.1:22222/docs
+
+### 2.2 Interfaz web para la presentación
+
+La misma demo, en el navegador y con un clic por escenario:
+
+```bash
+python -m qnode.ui                 # abre http://127.0.0.1:8000
+python -m qnode.ui --port 8080 --no-browser
+```
+
+- **Escenarios en un clic**:
+  - ✅ *Canal normal*: el mensaje llega.
+  - 🕵️ *Con espía*: se aborta por un QBER de ~25 %.
+  - 📡 *Ruido alto*: se aborta por superar el 8 %.
+  - 🧪 *Simulador ETSI*: modo `sim`.
+- **Controles**: mensaje, origen de la clave, ruido (0-12 %), qubits, corrección de errores y espía.
+- **Resultado** en tres tarjetas, Capa Física → Alice → Bob, con un aviso verde o rojo. En la tarjeta de Alice se ve el JSON que viaja por el canal clásico (`key_ID`, `nonce` y criptograma), para enseñar que la clave nunca viaja.
+- *Salida completa de `qnode.main`*: la misma salida de la terminal, para quien quiera el detalle.
+
+Por debajo llama a `qnode.main.run()`, exactamente igual que `python -m qnode.main`. Solo escucha en `127.0.0.1` y ejecuta una demo cada vez. No necesita internet.
 
 ---
 
@@ -261,7 +281,7 @@ Desde la carpeta `qnode/`:
 
 ```bash
 cd qnode
-python -m pytest -q tests          # 52 pasan · 10 omitidos (fixtures pendientes del KME del Equipo 3)
+python -m pytest -q tests          # 56 pasan · 10 omitidos (fixtures pendientes del KME del Equipo 3)
 ruff check src tests --exclude src/qnode/integration/routers
 mypy src --ignore-missing-imports --exclude integration/routers --python-version 3.12
 lint-imports                       # las capas solo se comunican por qnode.contracts
@@ -272,6 +292,7 @@ lint-imports                       # las capas solo se comunican por qnode.contr
 | `tests/test_capa1_aplicacion.py` | Secret sharing, MPC y réplica |
 | `tests/test_capa2_integracion.py` | AAD, anti-replay, mTLS, suplantación y revocación |
 | `tests/test_capa3_bb84.py` | Seguridad, reconciliación, BB84, controlador, fichero de clave y Qiskit |
+| `tests/test_ui.py` | Interfaz web: página, escenario normal, espía y validación |
 | `tests/contract/` | Contratos C1 (canal seguro) y C2 (KME) que debe cumplir toda implementación |
 
 ---
