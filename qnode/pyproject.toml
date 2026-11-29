@@ -29,6 +29,9 @@ qnode-kme = "qnode.node.main:kme_main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"qnode.ui" = ["*.html"]
+
 [tool.ruff]
 target-version = "py310"
 line-length = 120

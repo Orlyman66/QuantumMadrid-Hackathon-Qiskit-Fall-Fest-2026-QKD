@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qnode · Demo QKD Alice → Bob</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --ink: #1d2330; --muted: #667085; --line: #e4e7ec;
+    --fis: #00796b; --alice: #1565c0; --bob: #6a1b9a; --ok: #1b7f3b; --bad: #c62828;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 18px 28px; background: var(--card); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 2px 0 0; color: var(--muted); }
+  main { display: grid; grid-template-columns: 320px 1fr; gap: 20px; padding: 20px 28px; max-width: 1400px; }
+  .panel, .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .panel h2, .card h2 { margin: 0 0 12px; font-size: 15px; }
+  label { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 13px; }
+  input[type=text], select { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  input[type=range] { width: 100%; }
+  .row { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .presets button { padding: 8px; border: 1px solid var(--line); background: #fafbfc; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; text-align: left; }
+  .presets button:hover { border-color: var(--alice); }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-weight: 600; font-size: 13px; }
+  #run { margin-top: 18px; width: 100%; padding: 12px; border: 0; border-radius: 8px; background: var(--alice); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  #run:disabled { opacity: .6; cursor: wait; }
+  #banner { padding: 14px 16px; border-radius: 10px; font-weight: 700; margin-bottom: 16px; border: 1px solid var(--line); background: var(--card); }
+  #banner.ok { background: #e8f5ec; border-color: #b7dfc3; color: var(--ok); }
+  #banner.bad { background: #fdecec; border-color: #f3c0c0; color: var(--bad); }
+  #banner small { display: block; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  .flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { border-top: 4px solid var(--c); min-height: 160px; }
+  .card h2 { color: var(--c); }
+  .card h2 span { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+  .step { display: flex; gap: 8px; margin: 8px 0; font-size: 13.5px; }
+  .step b { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff; font-size: 12px; display: grid; place-items: center; }
+  .step.abort b { background: var(--bad); }
+  .step.abort { color: var(--bad); font-weight: 600; }
+  pre { margin: 6px 0 0; padding: 8px; background: #f2f4f7; border-radius: 6px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+  .empty { color: var(--muted); font-style: italic; }
+  details { margin-top: 16px; }
+  details pre { max-height: 300px; overflow: auto; }
+  @media (max-width: 1000px) { main, .flow { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>qnode · Comunicación segura con QKD (BB84) — Alice → Bob</h1>
+  <p>Capa Física (BB84 → KMEs) · Capa de Integración (ETSI GS QKD 014 + AES-256-GCM) · Capa de Aplicación</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>Escenario</h2>
+    <div class="presets">
+      <button data-preset="normal">✅ Canal normal</button>
+      <button data-preset="eve">🕵️ Con espía (Eve)</button>
+      <button data-preset="noisy">📡 Ruido alto</button>
+      <button data-preset="sim">🧪 Simulador ETSI</button>
+    </div>
+
+    <label for="message">Mensaje de Alice</label>
+    <input type="text" id="message" value="Hello World" maxlength="500">
+
+    <label for="mode">Origen de la clave</label>
+    <select id="mode">
+      <option value="bb84">BB84 → KMEs (la clave BB84 cifra el mensaje)</option>
+      <option value="sim">Simulador ETSI 014 proporcionado (no seguro)</option>
+    </select>
+
+    <label for="noise">Ruido del canal cuántico</label>
+    <input type="range" id="noise" min="0" max="0.12" step="0.005" value="0.02">
+    <div class="row"><span>0 %</span><span id="noiseVal">2.0 %</span><span>12 %</span></div>
+
+    <label for="qubits">Qubits por lote</label>
+    <select id="qubits">
+      <option value="16384">16 384</option>
+      <option value="32768" selected>32 768</option>
+      <option value="65536">65 536</option>
+    </select>
+
+    <label for="reconciler">Corrección de errores</label>
+    <select id="reconciler">
+      <option value="cascade">Cascade (QBER 1-5 %)</option>
+      <option value="hamming">Hamming (solo QBER &lt; 0,5 %)</option>
+    </select>
+
+    <label class="check"><input type="checkbox" id="eve"> Activar espía (intercept-resend)</label>
+
+    <button id="run">Enviar mensaje</button>
+  </section>
+
+  <section>
+    <div id="banner">Elige un escenario y pulsa <em>Enviar mensaje</em>.</div>
+    <div class="flow">
+      <div class="card" style="--c: var(--fis)"><h2>Capa Física<span>Equipo 3 · BB84 y KMEs</span></h2><div id="fis" class="empty">—</div></div>
+      <div class="card" style="--c: var(--alice)"><h2>Alice · Nodo A<span>Equipos 1-2 · enc_keys + cifrado</span></h2><div id="alice" class="empty">—</div></div>
+      <div class="card" style="--c: var(--bob)"><h2>Bob · Nodo B<span>Equipos 2-1 · dec_keys + descifrado</span></h2><div id="bob" class="empty">—</div></div>
+    </div>
+    <details><summary>Salida completa de <code>qnode.main</code></summary><pre id="raw"></pre></details>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const PRESETS = {
+  normal: { mode: "bb84", noise: 0.02, eve: false, reconciler: "cascade" },
+  eve:    { mode: "bb84", noise: 0.02, eve: true,  reconciler: "cascade" },
+  noisy:  { mode: "bb84", noise: 0.09, eve: false, reconciler: "cascade" },
+  sim:    { mode: "sim",  noise: 0.02, eve: false, reconciler: "cascade" },
+};
+
+function showNoise() { $("noiseVal").textContent = (parseFloat($("noise").value) * 100).toFixed(1) + " %"; }
+$("noise").addEventListener("input", showNoise);
+document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+  const p = PRESETS[b.dataset.preset];
+  $("mode").value = p.mode; $("noise").value = p.noise; $("eve").checked = p.eve; $("reconciler").value = p.reconciler;
+  showNoise(); runDemo();
+}));
+
+function esc(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
+
+function renderStep(line) {
+  const m = line.match(/^\s*\[(\d+)\]\s*(.*)$/);
+  if (!m) return "";
+  let [, n, text] = m;
+  const abort = /ABORTADO/.test(text);
+  let extra = "";
+  const wire = text.match(/^(Canal clásico ->)\s*(\{.*\})$/);
+  if (wire) {  // lo que viaja por el canal clásico: key_ID + nonce + criptograma (nunca la clave)
+    text = "Canal clásico → viaja esto (la clave NUNCA):";
+    try { extra = `<pre>${esc(JSON.stringify(JSON.parse(wire[2]), null, 2))}</pre>`; } catch { extra = `<pre>${esc(wire[2])}</pre>`; }
+  }
+  return `<div class="step${abort ? " abort" : ""}"><b>${n}</b><div>${esc(text)}${extra}</div></div>`;
+}
+
+function render(output, ok) {
+  const sections = { fis: [], alice: [], bob: [] };
+  let cur = null, verdict = "", extra = "";
+  for (const line of output.split("\n")) {
+    if (/^-- Capa Física/.test(line)) cur = "fis";
+    else if (/^-- Alice/.test(line)) cur = "alice";
+    else if (/^-- Bob/.test(line)) cur = "bob";
+    else if (/^== (OK|ERROR)/.test(line)) verdict = line.replace(/^==\s*|\s*==$/g, "");
+    else if (/^\s+La clave usada/.test(line)) extra = line.trim();
+    else if (cur && /^\s*\[\d+\]/.test(line)) sections[cur].push(renderStep(line));
+  }
+  for (const k of Object.keys(sections)) {
+    $(k).innerHTML = sections[k].join("") || '<span class="empty">No se ejecuta (la Capa Física no entregó claves).</span>';
+    $(k).classList.toggle("empty", !sections[k].length);
+  }
+  const aborted = /ABORTADO/.test(output);
+  const banner = $("banner");
+  banner.className = ok ? "ok" : "bad";
+  banner.innerHTML = ok
+    ? `✅ ${esc(verdict)}<small>${esc(extra || "Mensaje cifrado con una clave QKD y descifrado por Bob.")}</small>`
+    : aborted
+      ? `🛑 Generación de clave ABORTADA: no se envía nada<small>El QBER supera el umbral del 8 %: no se puede garantizar que nadie más conozca la clave.</small>`
+      : `❌ ${esc(verdict || "Error en la ejecución")}`;
+  $("raw").textContent = output;
+}
+
+async function runDemo() {
+  const btn = $("run");
+  btn.disabled = true; btn.textContent = "Ejecutando BB84…";
+  $("banner").className = ""; $("banner").textContent = "Distribuyendo claves con BB84 y enviando el mensaje…";
+  try {
+    const res = await fetch("/api/run", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: $("mode").value, message: $("message").value || "Hello World",
+        qubits: parseInt($("qubits").value, 10), noise: parseFloat($("noise").value),
+        eve: $("eve").checked, reconciler: $("reconciler").value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(JSON.stringify(data.detail || data));
+    render(data.output, data.ok);
+  } catch (e) {
+    $("banner").className = "bad"; $("banner").textContent = "❌ " + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = "Enviar mensaje";
+  }
+}
+$("run").addEventListener("click", runDemo);
+showNoise();
+</script>
+</body>
+</html>
